@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#090c10">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Legacy">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <title>Legacy v1.0.0-rc.44</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:">
+    <link rel="stylesheet" href="fonts/fonts.css">
+    <link rel="stylesheet" href="css/legacy.css">
+    <script src="lib/three.min.js" onerror="window._threeLoadError=true"></script>
+    <script src="lib/GLTFLoader.js"></script>
+    <script src="lib/henry-model.js"></script>
+</head>
+<body class="in-intro">
+    <div id="game-container"></div>
+    <div id="weather-overlay" class="weather-clear"></div>
+    <!-- Colorblind color-adjustment (daltonization) filters applied to the 3D view -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+        <filter id="cb-deut" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  -0.4375 1.4375 0 0 0  0.2625 -0.5625 1.3 0 0  0 0 0 1 0"/></filter>
+        <filter id="cb-prot" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  -0.2549 1.2549 0 0 0  0.3031 -0.5451 1.242 0 0  0 0 0 1 0"/></filter>
+        <filter id="cb-trit" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.05 -0.3825 0.3325 0 0  0 1.2345 -0.2345 0 0  0 0 1 0 0  0 0 0 1 0"/></filter>
+    </defs></svg>
+    <div id="nameplate-layer"></div>
+    <div id="floating-text-layer"></div>
+    <div id="loot-toast-stack"></div>
+    <div id="fps-meter"></div>
+
+    <div id="diff-overlay"></div>
+    <div id="pause-overlay" onclick="togglePause()"><div class="po-title">Paused</div><div class="po-sub">Press P or Esc, or click, to resume</div></div>
+    <div id="night-vignette"></div>
+    <div id="guide-toast" onclick="dismissGuide()"><div class="guide-icon">📘</div><div><div class="guide-title"></div><div class="guide-text"></div></div><div class="guide-x">✕</div></div>
+    <div id="center-banner">
+        <h2 id="banner-title">Legacy</h2>
+        <p id="banner-sub">Generation 1 Begins</p>
+    </div>
+
+    <!-- HUD LAYER -->
+    <div id="hud-layer">
+        <div class="hud-top-row">
+            <div class="top-left-col">
+            <div id="char-status-panel" class="hud-panel hud-clickable" onclick="toggleStatusSize()" title="Tap to resize">
+                <div class="gen-header">
+                    <span class="gen-badge" id="hud-gen">GEN 1</span>
+                    <span class="age-display" id="hud-age">Age 10</span>
+                    <button class="age-speed-chip" id="btn-speed" onclick="event.stopPropagation(); toggleAgeSpeed()" title="Aging speed: how fast your hero ages. 2x reaches the next generation twice as fast.">⏳1x</button>
+                </div>
+                <div class="hud-name" id="hud-name"></div>
+                <div class="p-tag" id="p1-tag"></div>
+                <div class="stage-row">
+                    <span id="hud-stage-pill" class="stage-pill stage-child">Child</span>
+                    <span id="hud-next-stage" style="color:var(--text-muted); font-size:0.71rem;">Adult at 18</span>
+                </div>
+                <div class="life-track"><div id="hud-life-bar" class="life-fill"></div></div>
+                <div id="hud-effects" class="effects-row"></div>
+                <div id="hud-risk" class="hud-risk" style="display:none"></div>
+                <div class="resources-row">
+                    <div class="gold-val">🪙 <span id="hud-gold">40</span></div>
+                    <div class="bag-val">🎒 <span id="hud-bag-count">0/48</span></div>
+                </div>
+                <div class="hud-eta" id="hud-eta"></div>
+            </div>
+            <div id="p2-panel" class="hud-panel p2-panel" style="display:none">
+                <div class="p2-top"><span class="gen-badge p2-badge" id="p2-gen">GEN 1</span><span class="age-display" id="p2-age"></span></div>
+                <div class="hud-name p2-name" id="p2-name"></div>
+                <div class="p-tag p2" id="p2-dev"></div>
+                <div class="p2-bar"><div id="p2-hp" class="p2-fill hp"></div></div>
+                <div class="p2-bar"><div id="p2-mp" class="p2-fill mp"></div></div>
+                <div class="p2-bar"><div id="p2-sp" class="p2-fill sp"></div></div>
+                <div class="p2-gold" id="p2-gold"></div>
+            </div>
+            <div id="quest-tracker" class="hud-panel">
+                <div class="qt-title">📖 Journal</div>
+                <div id="quest-tracker-list"></div>
+            </div>
+            </div>
+
+            <div class="top-center-col">
+                <button class="farm-pill" id="farm-pill" onclick="stopAnyFarm()" title="Stop Auto Farm">🤖 Auto Farm</button>
+                <div id="target-hud" class="hud-panel">
+                    <div id="target-name">Target</div>
+                    <div id="target-meta">Adult • Gen 1 • Age 25</div>
+                    <div class="target-bar-bg"><div id="target-hp-fill"></div></div>
+                    <div id="target-buffs"></div>
+                </div>
+            </div>
+
+            <div class="top-right-group">
+                <div id="minimap-panel" class="hud-panel hud-clickable" onclick="toggleMinimapSize()" title="Tap to resize">
+                    <div class="minimap-wrap">
+                        <canvas id="minimap-canvas" width="154" height="154"></canvas>
+                        <div id="compass-n">N</div>
+                    </div>
+                    <div class="zone-label" id="hud-zone">Oakhearth Town (Safe)</div>
+                    <div class="time-label" id="hud-time">☀️ 07:12</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="hud-bottom-wrap">
+            <div id="interact-prompt">Press [F] / [A] to Interact</div>
+            <div id="action-hud" class="hud-panel">
+                <div class="vital-orb orb-hp" id="orb-hp" title="Life">
+                    <div class="orb-well"><div id="bar-hp" class="orb-liquid fill-hp" style="height:100%"></div><div class="orb-glass"></div></div>
+                    <div class="orb-read"><span id="txt-hp" class="orb-text">100 / 100</span><span class="orb-label">Life</span></div>
+                </div>
+                <div class="action-core">
+                <div class="stamina-track" title="Stamina"><div id="bar-sp" class="vital-fill fill-sp" style="width:100%"></div><div class="stamina-ticks"></div><div id="txt-sp" class="vital-text">100 / 100</div></div>
+                <div class="hotbar-row">
+                    <div class="skill-slot combat" onclick="useSkill(1)" title="Heavy Cleave (1 / X)">
+                        <span class="hotkey-badge" data-bind-kb="skill1">1</span><span data-bind-pad="skill1" class="xbox-badge xb-x">X</span>
+                        <span class="skill-icon">⚔️</span><span class="skill-label">Cleave</span>
+                        <div class="cd-overlay" id="cd-1"></div>
+                    </div>
+                    <div class="skill-slot combat" onclick="useSkill(2)" title="Arcane Bolt (2 / Y)">
+                        <span class="hotkey-badge" data-bind-kb="skill2">2</span><span data-bind-pad="skill2" class="xbox-badge xb-y">Y</span>
+                        <span class="skill-icon">✨</span><span class="skill-label">Arcane</span>
+                        <div class="cd-overlay" id="cd-2"></div>
+                    </div>
+                    <div class="skill-slot combat" onclick="useSkill(3)" title="Hunter's Dash (3 / B)">
+                        <span class="hotkey-badge" data-bind-kb="skill3">3</span><span data-bind-pad="skill3" class="xbox-badge xb-b">B</span>
+                        <span class="skill-icon">💨</span><span class="skill-label">Dash</span>
+                        <div class="cd-overlay" id="cd-3"></div>
+                    </div>
+                    <div class="divider-v combat"></div>
+                    <div class="skill-slot combat spell" onclick="useSkill(6)" title="Spell I (4 / RB): equip a tome in the Bag">
+                        <span class="hotkey-badge" data-bind-kb="spell1">4</span><span data-bind-pad="spell1" class="xbox-badge xb-bumper">RB</span>
+                        <span class="skill-icon" id="hotbar-spell1-icon">📖</span><span class="skill-label" id="hotbar-spell1-label">Empty</span>
+                        <div class="cd-overlay" id="cd-6"></div>
+                    </div>
+                    <div class="skill-slot combat spell" onclick="useSkill(7)" title="Spell II (5 / RT): equip a tome in the Bag">
+                        <span class="hotkey-badge" data-bind-kb="spell2">5</span><span data-bind-pad="spell2" class="xbox-badge xb-bumper">RT</span>
+                        <span class="skill-icon" id="hotbar-spell2-icon">📖</span><span class="skill-label" id="hotbar-spell2-label">Empty</span>
+                        <div class="cd-overlay" id="cd-7"></div>
+                    </div>
+                    <div class="skill-slot combat" onclick="useSkill(4)" title="Health Potion (Q / LB)">
+                        <span class="hotkey-badge" data-bind-kb="hpPotion">Q</span><span data-bind-pad="hpPotion" class="xbox-badge xb-bumper">LB</span>
+                        <span class="skill-icon" id="hotbar-hp-icon"></span><span class="skill-label">HP Pot</span>
+                        <span class="count-badge" id="cnt-hp-pot">0</span>
+                        <div class="cd-overlay" id="cd-4"></div>
+                    </div>
+                    <div class="skill-slot combat" onclick="useSkill(5)" title="Mana Potion (E / LT)">
+                        <span class="hotkey-badge" data-bind-kb="mpPotion">E</span><span data-bind-pad="mpPotion" class="xbox-badge xb-bumper">LT</span>
+                        <span class="skill-icon" id="hotbar-mp-icon"></span><span class="skill-label">MP Pot</span>
+                        <span class="count-badge" id="cnt-mp-pot">0</span>
+                        <div class="cd-overlay" id="cd-5"></div>
+                    </div>
+                    <div class="divider-v combat"></div>
+                    <div class="micro-menu">
+                    <div class="skill-slot micro" onclick="toggleInventoryDrawer()" title="Inventory & 3D Hero (I / D-Pad Left)">
+                        <span class="hotkey-badge" data-bind-kb="inventory">I</span>
+                        <span class="skill-icon">🎒</span><span class="skill-label">Bag</span>
+                    </div>
+                    <div class="skill-slot micro" onclick="toggleModal('char-modal')" title="Character Stats (C)">
+                        <span class="hotkey-badge" data-bind-kb="stats">C</span>
+                        <span class="skill-icon">🛡️</span><span class="skill-label">Stats</span>
+                    </div>
+                    <div class="skill-slot micro" onclick="toggleModal('lineage-modal')" title="Legacy History (L)">
+                        <span class="hotkey-badge" data-bind-kb="legacy">L</span>
+                        <span class="skill-icon">📜</span><span class="skill-label">Legacy</span>
+                    </div>
+                    <div class="skill-slot micro" onclick="toggleJournal()" title="Journal: quests, world map and codex (J)">
+                        <span class="hotkey-badge" data-bind-kb="journal">J</span>
+                        <span class="skill-icon">📖</span><span class="skill-label">Journal</span>
+                    </div>
+                    <div class="skill-slot micro menu-slot" onclick="openGameMenu()" title="Game Menu: save, settings, controls, exit (Esc / Menu button). Opening it pauses the game.">
+                        <span class="hotkey-badge">Esc</span>
+                        <span class="skill-icon">☰</span><span class="skill-label">Menu</span>
+                    </div>
+                    </div>
+                </div>
+                </div>
+                <div class="vital-orb orb-mp" id="orb-mp" title="Mana">
+                    <div class="orb-well"><div id="bar-mp" class="orb-liquid fill-mp" style="height:100%"></div><div class="orb-glass"></div></div>
+                    <div class="orb-read"><span id="txt-mp" class="orb-text">50 / 50</span><span class="orb-label">Mana</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TOUCH CONTROLS (PHONE MODE) ================= -->
+    <div id="touch-layer">
+        <div class="joy-base" id="joy-base"><div class="joy-knob" id="joy-knob"></div></div>
+        <div class="touch-btn mini" id="tbtn-cam" title="Reset Camera">🎥</div>
+        <!-- Thumb cluster: big context button (Attack / Talk / Shop / Loot) + skills + potions -->
+        <div class="atk-cluster" id="atk-cluster">
+            <div class="abtn big" id="abtn-attack" style="--x:0px; --y:0px;"><span class="ai" id="abtn-attack-icon">🗡️</span><span class="al" id="abtn-attack-label">ATTACK</span></div>
+            <div class="abtn" id="abtn-1" style="--x:115px; --y:13px;"><span class="ai">⚔️</span><span class="al">CLEAVE</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn" id="abtn-2" style="--x:85px; --y:85px;"><span class="ai">✨</span><span class="al">ARCANE</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn" id="abtn-3" style="--x:13px; --y:115px;"><span class="ai">💨</span><span class="al">DASH</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn small" id="abtn-4" style="--x:176px; --y:83px;"><span class="ai">❤️</span><span class="cnt" id="abtn-cnt-4">0</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn small" id="abtn-5" style="--x:83px; --y:176px;"><span class="ai">💧</span><span class="cnt" id="abtn-cnt-5">0</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn small empty" id="abtn-6" style="--x:176px; --y:13px;"><span class="ai">📖</span><div class="cd"></div><span class="cdt"></span></div>
+            <div class="abtn small empty" id="abtn-7" style="--x:13px; --y:176px;"><span class="ai">📖</span><div class="cd"></div><span class="cdt"></span></div>
+        </div>
+    </div>
+
+    <!-- ================= RIGHT-SHIFTED INVENTORY DRAWER (V5) ================= -->
+    <aside id="inv-drawer">
+        <div class="drawer-header">
+            <h2>Hero &amp; Inventory</h2>
+            <button class="close-btn" onclick="closeInventoryDrawer()">✕</button>
+        </div>
+        <div class="drawer-body">
+            <!-- Live 3D Character Preview + Equipped Gear Slots -->
+            <div class="showcase-row">
+                <div class="char-preview-wrap" id="char-preview-wrap">
+                    <canvas id="char-preview-canvas"></canvas>
+                    <div class="preview-hint">Drag to Rotate 3D Hero</div>
+                </div>
+                <div class="equip-col" id="inv-equip-col"></div>
+            </div>
+
+            <!-- Live Stat Summary -->
+            <div class="live-stats-strip" id="inv-live-stats"></div>
+
+            <!-- 48-Slot Backpack Grid -->
+            <div class="inv-toolbar">
+                <span class="bag-count" id="inv-count">🎒 0 / 48</span>
+                <div class="btns">
+                    <button class="btn-secondary" onclick="sortInventory()" title="Sort by type, then rarity">⇅ Sort</button>
+                    <button class="btn-secondary" onclick="sellCommons()" title="Sell all Common weapons, armor and relics">🪙 Sell Commons</button>
+                </div>
+            </div>
+            <div class="inv-grid" id="inv-bag-grid"></div>
+
+            <!-- Selected Item Detail & Actions -->
+            <div class="inv-detail-box" id="inv-detail-box">
+                <div style="font-size:0.82rem; color:var(--text-muted);">Select an item to inspect, equip, use, sell, or drop.</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ================= STANDARD MODALS ================= -->
+
+    <!-- Rotating Market Modal -->
+    <div id="shop-modal" class="modal-backdrop pp">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2>Oakhearth Rotating Market</h2>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span class="market-timer-pill" id="market-timer-text">Next Restock: 1:00</span>
+                    <button class="close-btn" onclick="closeAllModals()">✕</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(212,175,55,0.1); border:1px solid var(--gold-dim); padding:10px 14px; border-radius:10px; flex-wrap:wrap; gap:8px;">
+                    <div>
+                        <div style="font-size:0.95rem; font-weight:700; color:var(--gold-bright);">🪙 Gold: <span id="shop-gold">0</span></div>
+                        <div style="font-size:0.74rem; color:var(--text-muted);">Stock rotates randomly every 60s — potions &amp; gear are not always available!</div>
+                    </div>
+                    <button class="btn-gold" id="btn-sell-mats" onclick="sellAllMaterials()">Sell Materials (<span id="shop-mat-val">0</span>g)</button>
+                </div>
+                <div class="shop-list" id="shop-items-list"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeAllModals()">Leave Market [B]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Testing / Dev Menu Modal -->
+    <div id="test-modal" class="modal-backdrop">
+        <div class="modal-card" style="width:min(800px, 96vw);">
+            <div class="modal-header">
+                <h2>⚙ Testing &amp; Dev Menu</h2>
+                <button class="close-btn" onclick="closeModalBack()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="test-status" id="test-status">Toggles stay on until you turn them off or reload the page.</div>
+
+                <div class="test-sec"><div class="test-h">🧪 Cheats &amp; Toggles</div><div class="test-grid">
+                    <button class="btn-secondary tflag" data-flag="god" data-label="🛡 God Mode" onclick="toggleTestFlag('god')">🛡 God Mode</button>
+                    <button class="btn-secondary tflag" data-flag="oneHit" data-label="💥 One-Hit Kills" onclick="toggleTestFlag('oneHit')">💥 One-Hit Kills</button>
+                    <button class="btn-secondary tflag" data-flag="noCd" data-label="♾ No Cooldowns / Free MP &amp; SP" onclick="toggleTestFlag('noCd')">♾ No Cooldowns</button>
+                    <button class="btn-secondary tflag" data-flag="speed" data-label="👟 2x Move Speed" onclick="toggleTestFlag('speed')">👟 2x Move Speed</button>
+                    <button class="btn-secondary tflag" data-flag="freezeAge" data-label="⏸ Freeze Aging" onclick="toggleTestFlag('freezeAge')">⏸ Freeze Aging</button>
+                    <button class="btn-secondary tflag" data-flag="fps" data-label="📈 FPS Meter" onclick="toggleTestFlag('fps')">📈 FPS Meter</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">🧙 Hero</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="fullHealTest()">❤️ Full Heal (HP, MP, SP)</button>
+                    <button class="btn-secondary" onclick="boostAllAttrs()">⚡ Boost All Attributes (+10)</button>
+                    <button class="btn-secondary" onclick="setTestAge(10)">🧒 Set Child (Age 10)</button>
+                    <button class="btn-secondary" onclick="setTestAge(25)">🧑 Set Adult (Age 25)</button>
+                    <button class="btn-secondary" onclick="setTestAge(65)">🧓 Set Elder (Age 65)</button>
+                    <button class="btn-secondary" onclick="addTenYears()">⏳ +10 Years Age</button>
+                    <button class="btn-danger" onclick="ageToElderAndDie()">💀 Age to 82 &amp; Die (Old Age)</button>
+                    <button class="btn-danger" onclick="testKillHero()">☠️ Die in Combat Now</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">💰 Gold &amp; Items</div><div class="test-grid">
+                    <button class="btn-gold" id="btn-toggle-unlim" onclick="toggleUnlimitedGold()">🪙 Unlimited Gold: OFF</button>
+                    <button class="btn-secondary" onclick="addGoldAmount(1000)">+1,000 Gold</button>
+                    <button class="btn-secondary" onclick="addTestGold()">+10,000 Gold</button>
+                    <button class="btn-secondary" onclick="setGoldZero()">🚫 Set Gold to 0</button>
+                    <button class="btn-secondary" onclick="addTestPotions()">🧪 +10 HP &amp; MP Potions</button>
+                    <button class="btn-secondary" onclick="fillBagTest()">🎒 Fill Bag with Random Loot</button>
+                    <button class="btn-secondary" onclick="clearBagTest()">🗑 Empty Bag</button>
+                    <button class="btn-gold" onclick="dropTestEpicLoot()">🎁 Drop Epic/Legendary Item</button>
+                    <button class="btn-gold" onclick="dropLegendarySet()">👑 Drop Legendary Set (4)</button>
+                    <button class="btn-secondary" onclick="state.chest.gold += 50000; saveGame(); testNote('Added 50,000 gold to the Legacy Chest (now ' + state.chest.gold.toLocaleString() + ').')">🧰 +50,000 Chest Gold</button>
+                    <button class="btn-secondary" onclick="state.chest = { slots: 1, items: [], gold: 0 }; saveGame(); testNote('Legacy Chest emptied and reset to 1 slot.')">🧰 Reset Legacy Chest</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">📜 Quests &amp; Market</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="giveQuestMaterials()">📦 Give Active Quest Materials</button>
+                    <button class="btn-secondary" onclick="completeAllQuestsTest()">✅ Complete All Active Quests</button>
+                    <button class="btn-secondary" onclick="forceMarketRestock()">🔄 Force Market Restock</button>
+                    <button class="btn-secondary" onclick="testSpawnEgg()">🥚 Spawn Easter Egg</button>
+                    <button class="btn-secondary" onclick="testSpawnAllEggs()">🥚 Spawn All Easter Eggs</button>
+                    <button class="btn-secondary" onclick="testJumpToGen(100)">⏩ Bloodline at Gen 100 (Hard)</button>
+                    <button class="btn-secondary" onclick="testJumpToGen(500)">⏩ Bloodline at Gen 500 (Hell)</button>
+                    <button class="btn-secondary" onclick="testJumpToGen(1000)">⏩ Bloodline at Gen 1000 (Massacre)</button>
+                    <button class="btn-secondary" id="btn-unlock-diff" onclick="toggleUnlockDifficulties()">🔓 Unlock All Difficulties: OFF</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">🌦 Weather</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="testWeather('clear')">☀️ Clear</button>
+                    <button class="btn-secondary" onclick="testWeather('rain')">🌧 Rain</button>
+                    <button class="btn-secondary" onclick="testWeather('storm')">⛈ Storm</button>
+                    <button class="btn-secondary" onclick="testWeather('fog')">🌫 Fog</button>
+                    <button class="btn-secondary" onclick="testWeather('snow')">🌨 Snow</button>
+                    <button class="btn-secondary" onclick="testWeather('hail')">🧊 Hail</button>
+                    <button class="btn-secondary" onclick="testWeather('sandstorm')">🌪 Sandstorm</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">📖 Story</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="testStoryNext()">⏭ Complete Objective</button>
+                    <button class="btn-secondary" onclick="testStoryWaystones()">◆ All Waystones &amp; Places</button>
+                    <button class="btn-secondary" onclick="testStoryReset()">↺ Reset Story</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">🌍 World &amp; Time</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="skipTimeTo(0.3)">☀️ Skip to Morning</button>
+                    <button class="btn-secondary" onclick="skipTimeTo(0.74)">🌇 Skip to Dusk</button>
+                    <button class="btn-secondary" onclick="skipTimeTo(0.92)">🌙 Skip to Night</button>
+                    <button class="btn-secondary tflag" data-flag="freezeTime" data-label="🕒 Freeze Time of Day" onclick="toggleTestFlag('freezeTime')">🕒 Freeze Time of Day</button>
+                    <button class="btn-secondary tflag" data-flag="fastDay" data-label="⏩ Fast Day/Night (40s)" onclick="toggleTestFlag('fastDay')">⏩ Fast Day/Night</button>
+                    <button class="btn-secondary" onclick="teleportBiome('town')">🏰 Teleport: Town</button>
+                    <button class="btn-secondary" onclick="teleportBiome('forest')">🌲 Teleport: Forest</button>
+                    <button class="btn-secondary" onclick="teleportBiome('snow')">❄️ Teleport: Snow</button>
+                    <button class="btn-secondary" onclick="teleportBiome('swamp')">🐸 Teleport: Swamp</button>
+                    <button class="btn-secondary" onclick="teleportBiome('badlands')">🏜 Teleport: Badlands</button>
+                    <button class="btn-secondary" onclick="teleportToBoss()">👹 Teleport to Nearest Boss</button>
+                    <button class="btn-secondary" onclick="spawnBossNearMe()">🐉 Spawn Boss Near Me</button>
+                    <button class="btn-danger" onclick="killEnemiesNearby()">💣 Kill Enemies Nearby</button>
+                    <button class="btn-secondary" onclick="respawnAllEnemies()">♻️ Respawn All Enemies</button>
+                </div></div>
+
+                <div class="test-sec"><div class="test-h">🤖 Auto Farm</div><div class="test-grid">
+                    <button class="btn-gold tflag" data-flag="autoFarm" data-label="🤖 Auto Farm" onclick="toggleTestFlag('autoFarm')">🤖 Auto Farm</button>
+                    <button class="btn-secondary" onclick="botEquipBest(true)">🛡 Equip Best Gear Now</button>
+                    <button class="btn-secondary" onclick="botSellJunk(true)">🪙 Sell Unused Items Now</button>
+                </div>
+                <div class="set-sub">The hero plays itself: hunts the nearest safe foe, loots, drinks potions, retreats to the Healing Shrine and buys potions when low, equips the best gear, sells everything unused when the bag fills, and starts the next generation after each death. Pair with ⏳ 2x aging and ⏩ Fast Day/Night to farm faster. Tap the green pill at the top or use the keyboard/joystick to take over.</div></div>
+
+                <div class="test-sec"><div class="test-h">⚙ System</div><div class="test-grid">
+                    <button class="btn-secondary" onclick="saveGame(); testNote('Game saved.')">💾 Save Now</button>
+                    <button class="btn-secondary" onclick="resetSettingsTest()">🎛 Reset Settings to Defaults</button>
+                </div></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModalBack()">Close [B]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Character Stats Modal -->
+    <div id="char-modal" class="modal-backdrop pp">
+        <div class="modal-card">
+            <div class="modal-header"><h2>Hero Attributes &amp; Combat Stats</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body"><div class="attr-grid" id="char-attr-grid"></div></div>
+            <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Close [C / B]</button></div>
+        </div>
+    </div>
+
+    <!-- Legacy History Modal -->
+    <div id="lineage-modal" class="modal-backdrop pp">
+        <div class="modal-card">
+            <div class="modal-header"><h2>Bloodline History</h2><button class="btn-secondary estate-link" onclick="openEstateModal()">🏰 House Estate</button><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body">
+                <p style="font-size:0.82rem; color:var(--text-muted); line-height:1.5;">
+                    Upon death, <b style="color:var(--gold-bright)">20%</b> of attribute gains (<b style="color:#d8b4fe">30%</b> if Elder!) pass permanently to the next Generation. Gear, bag items and carried gold are lost; only what you store in the <b style="color:#f5b942">🧰 Legacy Chest</b> in town survives.
+                </p>
+                <div id="lineage-inherited-summary" class="inheritance-list"></div>
+                <div style="overflow-x:auto;">
+                    <table class="lineage-table">
+                        <thead><tr><th>Gen</th><th>Age</th><th>Fate</th><th>Hunted</th><th>Foes</th><th>Peak Power</th></tr></thead>
+                        <tbody id="lineage-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer" style="justify-content:space-between;">
+                <button class="btn-secondary" style="border-color:rgba(239,68,68,0.5); color:#fca5a5;" onclick="openModal('reset-modal')">Reset Save</button>
+                <button class="btn-secondary" onclick="closeAllModals()">Close [L / B]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Intro: Developed by > Created with > Title menu -->
+    <div id="intro" class="intro open" aria-live="polite">
+        <div class="intro-card" id="intro-dev">
+            <div class="intro-kicker">Developed by</div>
+            <div class="intro-name">Warren Ellis</div>
+        </div>
+        <div class="intro-title" id="intro-title">
+            <div class="title-logo">Legacy</div>
+            <div class="title-rule"></div>
+            <div class="title-menu" id="title-menu">
+                <button class="title-btn primary" id="tb-play" onclick="openSelect()">Play<span class="title-btn-sub" id="tb-play-sub"></span></button>
+                <button class="title-btn" onclick="openModal('settings-modal')">Settings</button>
+                <button class="title-btn" onclick="openModal('achievements-modal')">Achievements</button>
+                <button class="title-btn" onclick="openModal('controls-modal')">Controls</button>
+                <button class="title-btn" onclick="openModal('credits-modal')">Credits</button>
+                <button class="title-btn" onclick="exitGame()">Exit Game</button>
+            </div>
+            <div class="title-foot" id="title-foot"></div>
+        </div>
+    </div>
+
+    <!-- Achievements -->
+    <div id="achievements-modal" class="modal-backdrop">
+        <div class="modal-card ach-card">
+            <div class="modal-header"><h2>🏆 Achievements</h2><button class="close-btn" onclick="closeModalBack()">✕</button></div>
+            <div class="modal-body">
+                <div class="ach-head"><span id="ach-summary"></span><span id="ach-steam"></span></div>
+                <div id="ach-blocked" class="ach-blocked" style="display:none">Achievements are turned off for this save because the Test Menu was used. They turn back on when a new bloodline begins.</div>
+                <div id="ach-list" class="ach-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bloodline / player selection -->
+    <div id="select-modal" class="modal-backdrop">
+        <div class="modal-card select-card">
+            <div class="modal-header"><h2>Choose Your Bloodline</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body" id="select-body"></div>
+            <div class="modal-footer"><button class="btn-gold" id="select-start" onclick="startFromSelect()">Start</button></div>
+        </div>
+    </div>
+
+    <!-- Bloodline creation / appearance -->
+    <div id="create-modal" class="modal-backdrop">
+        <div class="modal-card create-card">
+            <div class="modal-header"><h2 id="create-title">Found Your Bloodline</h2><button class="close-btn" id="create-close" onclick="closeModalBack()">✕</button></div>
+            <div class="modal-body" id="create-body"></div>
+            <div class="modal-footer"><button class="btn-gold" id="create-confirm" onclick="confirmCreate()">Begin the Bloodline</button></div>
+        </div>
+    </div>
+
+    <!-- Key bindings -->
+    <div id="keybinds-modal" class="modal-backdrop">
+        <div class="modal-card kb-card">
+            <div class="modal-header"><h2>⌨ Key Bindings</h2><button class="close-btn" onclick="closeKeybinds()">✕</button></div>
+            <div class="modal-body">
+                <div class="kb-head"><span>Action</span><span>Keyboard (two slots)</span><span>Controller</span></div>
+                <div id="kb-note" class="kb-note"></div>
+                <div id="kb-table" class="kb-table"></div>
+                <div class="kb-foot-note">Esc and the controller's Menu button always open the Game Menu, and Ctrl+S always saves. On a controller: D-pad to pick, A to change, Y to reset, B to go back.</div>
+            </div>
+            <div class="modal-footer" style="display:flex; justify-content:space-between; gap:8px;">
+                <button class="btn-secondary" onclick="resetBinds()">Reset to Defaults</button>
+                <button class="btn-gold" onclick="closeKeybinds()">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Credits -->
+    <div id="credits-modal" class="modal-backdrop">
+        <div class="modal-card credits-card">
+            <div class="modal-header"><h2>Credits</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body credits-body">
+                <div class="credits-game">Legacy</div>
+                <div class="credits-role">Developed by</div><div class="credits-name">Warren Ellis</div>
+                <div class="credits-role">Music</div><div class="credits-name">“Last Guard's Vigil” (theme) · “Velocity at the Gates” · “Requiem for a Lost Kingdom” · “A Covenant of Stone” · “The Sword at the Summit”</div>
+                <div class="credits-role">3D art</div>
+                <div class="credits-small">“lowpoly” by cgressource &nbsp;·&nbsp; “Lowpoly Forest” by Jassi &nbsp;·&nbsp; “Simple Grass Ground (Free Low Model)” by Shun Koizumi<br>All from Sketchfab, licensed under Creative Commons Attribution 4.0 (CC BY 4.0), adapted for Legacy<br>“Henry - Mercenary Soldier (Tomb Survivors)” by bbbaby999, from Sketchfab under the Sketchfab Free Standard license; animations from Mixamo</div>
+                <div class="credits-role">Built with</div>
+                <div class="credits-small">three.js (MIT License) &nbsp;·&nbsp; Electron (MIT License)<br>Cinzel and Inter typefaces (SIL Open Font License 1.1)</div>
+                <div class="credits-legal">© 2026 Warren A. Ellis. All rights reserved. Third-party components are used under their licenses; see the license files included with the game.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- About: game description and history -->
+    <div id="about-modal" class="modal-backdrop">
+        <div class="modal-card about-card">
+            <div class="modal-header"><h2>About</h2><button class="close-btn" onclick="closeModalBack()">✕</button></div>
+            <div class="modal-body about-body">
+                <div class="about-title">Legacy</div>
+                <div class="about-tag">A generational action RPG</div>
+                <div class="about-rule"></div>
+                <p>Legacy is a 3D isometric action RPG about a single family line carried across the generations. You start as the first of your house, fight through a living low-poly world, and grow stronger with time and with every heir who inherits what came before. When a hero falls, their child takes up the name; when a line ends, it is remembered on a tombstone in the town graveyard. Everything begins small and scales up over generations and hours played, from your first clumsy swing to a bloodline that has outlasted a thousand years.</p>
+                <p>Press on through roaming biomes, harder foes at the edges of the map, campfires that mend you between fights, and endgame challenges unlocked only by a house that has endured. Play alone, or share one screen with a second player and combine your efforts, each tending your own bloodline toward a shared legacy.</p>
+                <div class="about-subhead">History</div>
+                <p>Legacy began as a single browser prototype and grew, version by version, into a full desktop game. It is the solo passion project of Warren Ellis, built outside of work hours over many iterations, from a cobblestone plaza and a handful of enemies into the generational world it is today. Development continues.</p>
+                <div class="about-foot">© 2026 Warren A. Ellis. All rights reserved.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Menu (Esc / Start): resume, save, settings, exit -->
+    <div id="game-menu-modal" class="modal-backdrop">
+        <div class="modal-card game-menu-card">
+            <div class="modal-header"><h2>Game Menu</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body">
+                <div class="gm-title" id="gm-title" onclick="titleTap()" title="Legacy">Legacy</div>
+                <div id="gm-summary" class="gm-summary"></div>
+                <div class="gm-buttons">
+                    <button class="gm-btn gm-wide" onclick="closeAllModals()">▶ Resume <span class="gm-key">Esc · A</span></button>
+                    <button class="gm-btn gm-wide" onclick="manualSave()">💾 Save Game <span class="gm-key">Ctrl+S · X</span></button>
+                    <button class="gm-btn gm-wide" id="gm-farm-btn" onclick="togglePlayerFarm()">🤖 Auto-Farm <span class="gm-key gm-farm-state">Off</span></button>
+                    <button class="gm-btn" onclick="renderJournal(); openFromGameMenu('journal-modal')">📖 Journal &amp; Map</button>
+                    <button class="gm-btn" onclick="openCreate('edit')">🛡 Bloodline &amp; Appearance</button>
+                    <button class="gm-btn" onclick="openFromGameMenu('estate-modal')">🏰 House Estate</button>
+                    <button class="gm-btn" onclick="openFromGameMenu('achievements-modal')">🏆 Achievements</button>
+                    <button class="gm-btn" onclick="openFromGameMenu('settings-modal')">🎛 Settings</button>
+                    <button class="gm-btn" onclick="openFromGameMenu('controls-modal')">❔ Controls</button>
+                    <button class="gm-btn" onclick="openFromGameMenu('about-modal')">📖 About</button>
+                    <button class="gm-btn gm-test gm-wide" id="gm-test-btn" style="display:none" onclick="openFromGameMenu('test-modal')">⚙ Test Menu <span class="gm-key">unlocked</span></button>
+                    <button class="gm-btn gm-exit" onclick="exitGame()">🚪 Save &amp; Exit Game <span class="gm-key">Y</span></button>
+                </div>
+                <div class="gm-quick">
+                    <button class="gm-quick-btn" id="gm-sound" onclick="toggleMute()">🔊 Sound: On</button>
+                    <button class="gm-quick-btn" id="gm-speed" onclick="toggleAgeSpeed()">⏳ Aging: 1x</button>
+                    <button class="gm-quick-btn" id="gm-fs" onclick="toggleFullscreen(); setTimeout(refreshGameMenuQuick, 300)">⛶ Fullscreen</button>
+                </div>
+                <div id="gm-status" class="gm-status"></div>
+            </div>
+        </div>
+    </div>
+    <div id="exit-overlay" class="exit-overlay">
+        <div><div class="exit-title">Progress Saved</div><div class="exit-sub">You can close this tab now.</div>
+        <button class="btn-secondary" style="margin-top:14px;" onclick="document.getElementById('exit-overlay').classList.remove('open')">Back to Game</button></div>
+    </div>
+
+    <!-- Controls Guide Modal -->
+    <div id="controls-modal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header"><h2>Controls — Xbox Controller &amp; Keyboard/Mouse</h2><button class="close-btn" onclick="closeModalBack()">✕</button></div>
+            <div class="modal-body" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px,1fr)); gap:12px; font-size:0.8rem; line-height:1.65;">
+                <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:10px;">
+                    <h4 style="font-family:'Cinzel',serif; color:var(--gold-bright); margin-bottom:6px;">🎮 Xbox Controller</h4>
+                    <div>• <b>Left Stick:</b> Move &nbsp;|&nbsp; <b>Right Stick:</b> Orbit Camera &nbsp;|&nbsp; <b>RS Click:</b> Reset Camera</div>
+                    <div>• <b>A:</b> Attack / Loot / Interact / Talk</div>
+                    <div>• <b>X / Y:</b> Cleave / Arcane Bolt &nbsp;|&nbsp; <b>B:</b> Dash (Evade)</div>
+                    <div>• <b>RB / RT:</b> Spell I / Spell II (tomes)</div>
+                    <div>• <b>LB / LT:</b> Health / Mana Potion</div>
+                    <div>• <b>D-Pad L / R:</b> Inventory / Market (Legacy outside town) &nbsp;|&nbsp; <b>U / D:</b> Zoom</div>
+                    <div>• <b>View:</b> Character Stats &nbsp;|&nbsp; <b>LS Click:</b> Minimap &nbsp;|&nbsp; <b>Menu:</b> Game Menu</div>
+                    <div>• <b>In windows:</b> D-Pad / Left Stick move &nbsp;|&nbsp; <b>A</b> choose &nbsp;|&nbsp; <b>B</b> back &nbsp;|&nbsp; <b>LB / RB</b> page &nbsp;|&nbsp; <b>Right Stick</b> scroll</div>
+                </div>
+                <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:10px;">
+                    <h4 style="font-family:'Cinzel',serif; color:var(--gold-bright); margin-bottom:6px;">⌨️ Keyboard &amp; Mouse</h4>
+                    <div>• <b>Left Click:</b> Move / Attack / Loot / Interact &nbsp;|&nbsp; <b>Hold on the ground:</b> keep walking</div>
+                    <div>• <b>Shift + Left Click:</b> Attack in place &nbsp;|&nbsp; <b>Right Click:</b> Arcane Bolt toward the cursor</div>
+                    <div>• <b>WASD / Arrows:</b> Camera-Relative Move</div>
+                    <div>• <b>Middle Drag or Alt + Right Drag / Z &amp; X:</b> Orbit Camera &nbsp;|&nbsp; <b>Wheel:</b> Zoom &nbsp;|&nbsp; <b>R:</b> Reset</div>
+                    <div>• <b>1 / 2 / 3:</b> Cleave / Arcane Bolt / Dash &nbsp;|&nbsp; <b>Space:</b> Dash (Evade)</div>
+                    <div>• <b>4 / 5:</b> Spell I / Spell II (tomes) &nbsp;|&nbsp; <b>Q / E:</b> Health / Mana Potion</div>
+                    <div>• <b>F:</b> Loot / Interact / Talk &nbsp;|&nbsp; <b>I:</b> Inventory &nbsp;|&nbsp; <b>C:</b> Stats &nbsp;|&nbsp; <b>B:</b> Market &nbsp;|&nbsp; <b>L:</b> Legacy</div>
+                    <div>• <b>M / Tab:</b> Minimap &nbsp;|&nbsp; <b>P:</b> Pause &nbsp;|&nbsp; <b>Esc:</b> Game Menu / Close &nbsp;|&nbsp; <b>F1:</b> Controls &nbsp;|&nbsp; <b>Ctrl+S:</b> Save &nbsp;|&nbsp; <b>F11:</b> Fullscreen</div>
+                    <div>• <b>In windows:</b> Arrows move &nbsp;|&nbsp; <b>Enter / Space</b> choose &nbsp;|&nbsp; <b>Esc / Backspace</b> back &nbsp;|&nbsp; <b>Page Up / Down</b> page</div>
+                </div>
+                <div style="background:rgba(255,255,255,0.04); padding:12px; border-radius:10px;">
+                    <h4 style="font-family:'Cinzel',serif; color:var(--gold-bright); margin-bottom:6px;">📱 Phone / Touch</h4>
+                    <div>• <b>Joystick:</b> Camera-Relative Move</div>
+                    <div>• <b>Drag World:</b> Orbit Camera &nbsp;|&nbsp; <b>Pinch:</b> Zoom</div>
+                    <div>• <b>Tap World:</b> Move / Attack / Loot / Talk</div>
+                    <div>• <b>Big Button:</b> Attack (hold) / Talk / Shop / Loot</div>
+                    <div>• <b>Skill Ring:</b> Cleave, Arcane, Dash, Potions &nbsp;|&nbsp; <b>🎥:</b> Reset Cam</div>
+                    <div>• <b>☰:</b> Game Menu: Settings (switch Phone / Desktop Mode), Test Menu, Save, Exit</div>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn-gold" onclick="closeModalBack()">Ready</button></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop">
+        <div class="modal-card" style="width:min(540px, 95vw);">
+            <div class="modal-header"><h2>🎛 Settings &amp; Controls</h2><button class="close-btn" onclick="closeModalBack()">✕</button></div>
+            <div class="modal-body">
+                <div style="margin-bottom:10px; padding:8px 10px; border-radius:8px; background:rgba(212,175,55,0.08); border:1px solid rgba(212,175,55,0.3); font-size:0.8rem;">These are the default controls. Change any of them in <b>Settings › Key Bindings</b>. <button class="btn-secondary" style="margin-left:6px; padding:3px 10px;" onclick="openKeybinds()">⌨ Key Bindings</button></div>
+                <div class="set-section">Gameplay</div>
+                <div class="set-row">
+                    <div><div class="set-label">Difficulty</div><div class="set-sub" id="difficulty-req" style="margin-bottom:4px;"></div><div class="set-sub">Foes always scale to you. Harder settings field rarer foes with more buffs (like gear bonuses) and drop rarer loot: Easy Common/Magical, Normal up to Rare, Hard more Rare, Hell up to Legendary, Massacre up to Legendary, very rarely Mythic and the Celestial Starblade. Hard, Hell and Massacre unlock at Generation 100, 500 and 1000. Gold and attribute learning: x0.8 Easy, x1.3 Hard, x1.7 Hell, x2.2 Massacre.</div></div>
+                    <div class="seg" data-key="difficulty"><button data-v="easy" onclick="setSetting('difficulty','easy')">Easy</button><button data-v="normal" onclick="setSetting('difficulty','normal')">Normal</button><button data-v="hard" onclick="setSetting('difficulty','hard')">Hard</button><button data-v="hell" onclick="setSetting('difficulty','hell')">Hell</button><button data-v="massacre" onclick="setSetting('difficulty','massacre')">Massacre</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Auto Attack</div><div class="set-sub">Fights for you against a foe that is attacking you or that you targeted. Sword swings within arm's reach (2.8); Magic casts Arcane Bolt at range (11) whenever it is ready and you have the mana; Both does both. Passive animals are left alone.</div></div>
+                    <div class="seg" data-key="autoAttack"><button data-v="off" onclick="setSetting('autoAttack','off')">Off</button><button data-v="sword" onclick="setSetting('autoAttack','sword')">Sword</button><button data-v="magic" onclick="setSetting('autoAttack','magic')">Magic</button><button data-v="both" onclick="setSetting('autoAttack','both')">Both</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Guided Prompts</div><div class="set-sub">Short tips the first time something new happens (loot, low health, gold, adulthood). Each shows once.</div></div>
+                    <div class="seg" data-key="guides"><button data-v="off" onclick="setSetting('guides','off')">Off</button><button data-v="on" onclick="setSetting('guides','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Auto Focus</div><div class="set-sub">Attacks and skills turn toward the closest foe within short range (5.5). Farther foes still need aiming.</div></div>
+                    <div class="seg" data-key="autoFocus"><button data-v="off" onclick="setSetting('autoFocus','off')">Off</button><button data-v="on" onclick="setSetting('autoFocus','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Auto Pickup</div><div class="set-sub">Walk over loot to collect it. Magical+ skips Common gear (potions and materials are always grabbed).</div></div>
+                    <div class="seg" data-key="autoLoot"><button data-v="all" onclick="setSetting('autoLoot','all')">All</button><button data-v="uncommon" onclick="setSetting('autoLoot','uncommon')">Magical+</button><button data-v="off" onclick="setSetting('autoLoot','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Offline Farming</div><div class="set-sub">While the game is closed, your bloodline farms at 5% and ages. On return you get gold (banked) and inherited attributes, no items. Generations can pass. It never ends your line. Credits up to 12h away.</div></div>
+                    <div class="seg" data-key="offlineFarm"><button data-v="on" onclick="setSetting('offlineFarm','on')">On</button><button data-v="off" onclick="setSetting('offlineFarm','off')">Off</button></div>
+                </div>
+                <div class="set-section">Display &amp; HUD</div>
+                <div class="set-row"><div><div class="set-label">Minimap &amp; Status Panel</div><div class="set-sub">Tap the minimap (top right) to grow or shrink it. Tap the character panel (top left) to switch between full and a slim Generation + Age bar. Keyboard: M for the minimap.</div></div></div>
+                <div class="set-row">
+                    <div><div class="set-label">Milestone Estimate</div><div class="set-sub">Show a small on-screen estimate of time to your next generation milestone (100, 200, 500, 1000) at your current pace.</div></div>
+                    <div class="seg" data-key="hudEta"><button data-v="on" onclick="setSetting('hudEta','on')">On</button><button data-v="off" onclick="setSetting('hudEta','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Gore</div><div class="set-sub">Blood on hits and kills. Higher levels spray more blood, farther, and leave bigger pools. Splatter stays on the ground, then fades.</div></div>
+                    <div class="seg" data-key="gore"><button data-v="off" onclick="setSetting('gore','off')">Off</button><button data-v="low" onclick="setSetting('gore','low')">Low</button><button data-v="med" onclick="setSetting('gore','med')">Med</button><button data-v="high" onclick="setSetting('gore','high')">High</button><button data-v="massacre" onclick="setSetting('gore','massacre')">Massacre</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Day / Night Cycle</div><div class="set-sub">Full day length: Short 4 min, Normal 8 min, Long 16 min. Off stays daytime.</div></div>
+                    <div class="seg" data-key="dayLength"><button data-v="off" onclick="setSetting('dayLength','off')">Off</button><button data-v="short" onclick="setSetting('dayLength','short')">Short</button><button data-v="normal" onclick="setSetting('dayLength','normal')">Normal</button><button data-v="long" onclick="setSetting('dayLength','long')">Long</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Night Visibility</div><div class="set-sub">How far you can see at night. Dark is the full challenge.</div></div>
+                    <div class="seg" data-key="nightVis"><button data-v="dark" onclick="setSetting('nightVis','dark')">Dark</button><button data-v="dim" onclick="setSetting('nightVis','dim')">Dim</button><button data-v="bright" onclick="setSetting('nightVis','bright')">Bright</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Weather</div><div class="set-sub">Random drifts into rain, fog, or snow over time. Fog and rain pull your view distance in. Purely atmospheric.</div></div>
+                    <div class="seg" data-key="weather"><button data-v="off" onclick="setSetting('weather','off')">Off</button><button data-v="on" onclick="setSetting('weather','on')">Random</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Damage Numbers</div><div class="set-sub">Floating numbers over foes when you hit them.</div></div>
+                    <div class="seg" data-key="dmgNumbers"><button data-v="on" onclick="setSetting('dmgNumbers','on')">On</button><button data-v="off" onclick="setSetting('dmgNumbers','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Target Info</div><div class="set-sub">The panel that appears over a targeted foe. Small shows just the name and health bar.</div></div>
+                    <div class="seg" data-key="targetHud"><button data-v="full" onclick="setSetting('targetHud','full')">Full</button><button data-v="small" onclick="setSetting('targetHud','small')">Small</button><button data-v="off" onclick="setSetting('targetHud','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">UI Scale</div><div class="set-sub">Resize the on-screen HUD and hotbar.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-uiScale" min="75" max="130" step="5" oninput="setUiScale(this.value)" onchange="saveSettings()"><span id="set-uiScale-val">100%</span></div>
+                </div>
+                <div class="set-row set-row-stack">
+                    <div><div class="set-label">Item Drop Colors</div><div class="set-sub">Pick the beacon color for each drop tier. New and existing drops update.</div></div>
+                    <div class="drop-colors">
+                        <label title="Gold"><input type="color" id="drop-col-gold" onchange="setDropColor('gold', this.value)"><span>Gold</span></label>
+                        <label title="Common"><input type="color" id="drop-col-common" onchange="setDropColor('common', this.value)"><span>Common</span></label>
+                        <label title="Magical"><input type="color" id="drop-col-uncommon" onchange="setDropColor('uncommon', this.value)"><span>Magical</span></label>
+                        <label title="Rare"><input type="color" id="drop-col-rare" onchange="setDropColor('rare', this.value)"><span>Rare</span></label>
+                        <label title="Epic"><input type="color" id="drop-col-epic" onchange="setDropColor('epic', this.value)"><span>Epic</span></label>
+                        <label title="Legendary"><input type="color" id="drop-col-legendary" onchange="setDropColor('legendary', this.value)"><span>Legend.</span></label>
+                        <label title="Mythic"><input type="color" id="drop-col-mythic" onchange="setDropColor('mythic', this.value)"><span>Mythic</span></label>
+                        <label title="Celestial"><input type="color" id="drop-col-celestial" onchange="setDropColor('celestial', this.value)"><span>Celest.</span></label>
+                        <button class="btn-secondary drop-reset" onclick="resetDropColors()">Reset</button>
+                    </div>
+                </div>
+                <div class="set-section">Accessibility</div>
+                <div class="set-row">
+                    <div><div class="set-label">Colorblind Mode</div><div class="set-sub">Adjusts colors for color vision deficiency. Pick the one that makes rarity, health, and enemy colors clearest.</div></div>
+                    <div class="seg" data-key="colorblind"><button data-v="off" onclick="setSetting('colorblind','off')">Off</button><button data-v="deuteranopia" onclick="setSetting('colorblind','deuteranopia')">Deuter.</button><button data-v="protanopia" onclick="setSetting('colorblind','protanopia')">Protan.</button><button data-v="tritanopia" onclick="setSetting('colorblind','tritanopia')">Tritan.</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Screen Shake</div><div class="set-sub">Camera shakes on crits, hits, and death.</div></div>
+                    <div class="seg" data-key="screenShake"><button data-v="on" onclick="setSetting('screenShake','on')">On</button><button data-v="off" onclick="setSetting('screenShake','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Reduced Motion</div><div class="set-sub">Turns off screen shake and animated weather for a calmer, steadier view.</div></div>
+                    <div class="seg" data-key="reducedMotion"><button data-v="off" onclick="setSetting('reducedMotion','off')">Off</button><button data-v="on" onclick="setSetting('reducedMotion','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Brightness</div><div class="set-sub">Lighten or darken the whole view.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-brightness" min="50" max="150" step="5" oninput="setFilterSetting('brightness', this.value)" onchange="saveSettings()"><span id="set-brightness-val">100%</span></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Contrast</div><div class="set-sub">Flatter or punchier image.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-contrast" min="50" max="150" step="5" oninput="setFilterSetting('contrast', this.value)" onchange="saveSettings()"><span id="set-contrast-val">100%</span></div>
+                </div>
+                <div class="set-section">Graphics</div>
+                <div class="set-row">
+                    <div><div class="set-label">Graphics Quality</div><div class="set-sub" id="set-quality-hint">Lower runs cooler and saves battery.</div></div>
+                    <div class="seg" data-key="quality"><button data-v="auto" onclick="setSetting('quality','auto')">Auto</button><button data-v="low" onclick="setSetting('quality','low')">Low</button><button data-v="medium" onclick="setSetting('quality','medium')">Med</button><button data-v="high" onclick="setSetting('quality','high')">High</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Frame Rate Limit</div><div class="set-sub">V-Sync matches your monitor. A cap lowers heat, fan noise and power use.</div></div>
+                    <div class="seg" data-key="fpsCap"><button data-v="vsync" onclick="setSetting('fpsCap','vsync')">V-Sync</button><button data-v="60" onclick="setSetting('fpsCap','60')">60</button><button data-v="30" onclick="setSetting('fpsCap','30')">30</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Show FPS</div><div class="set-sub">Frame rate counter in the corner, for checking performance.</div></div>
+                    <div class="seg" data-key="showFps"><button data-v="off" onclick="setSetting('showFps','off')">Off</button><button data-v="on" onclick="setSetting('showFps','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Fullscreen</div><div class="set-sub" id="set-fs-sub">Hides browser bars for more play space.</div></div>
+                    <button class="btn-secondary" id="set-fs-btn" onclick="toggleFullscreen()">⛶ Enter Fullscreen</button>
+                </div>
+                <div class="set-section">Audio</div>
+                <div class="set-row">
+                    <div><div class="set-label">Master Volume</div><div class="set-sub">Overall loudness. The 🔊 button mutes everything.</div></div>
+                    <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volMaster" oninput="setVolume('volMaster', this.value)" onchange="saveSettings()"><span class="vol-val" data-for="volMaster"></span></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Music Volume</div><div class="set-sub">Loudness of the theme and the rotation.</div></div>
+                    <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volMusic" oninput="setVolume('volMusic', this.value)" onchange="saveSettings()"><span class="vol-val" data-for="volMusic"></span></div>
+                </div>
+                <div class="set-row set-row-stack">
+                    <div><div class="set-label">Music Tracks</div><div class="set-sub">"Last Guard's Vigil" is the title theme. Tick the tracks for the in-game rotation: none, one (loops) or several (play through in order). <span id="music-now"></span></div></div>
+                    <div id="music-picker" class="music-chips"></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Effects Volume</div><div class="set-sub">Combat, loot and menu sounds.</div></div>
+                    <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volSfx" oninput="setVolume('volSfx', this.value)" onchange="saveSettings(); AudioEngine.coin()"><span class="vol-val" data-for="volSfx"></span></div>
+                </div>
+                <div class="set-section">Controls</div>
+                <div class="set-row">
+                    <div><div class="set-label">Control Mode</div><div class="set-sub" id="set-mode-hint">Auto turns on Phone Mode for touch screens.</div></div>
+                    <div class="seg" id="seg-mode"><button data-v="auto" onclick="setControlMode('auto')">Auto</button><button data-v="phone" onclick="setControlMode('phone')">📱 Phone</button><button data-v="desktop" onclick="setControlMode('desktop')">🖥 Desktop</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Key Bindings</div><div class="set-sub">Change keyboard keys and controller buttons for every action.</div></div>
+                    <button class="btn-secondary" onclick="openKeybinds()">⌨ Customize</button>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Camera Sensitivity</div><div class="set-sub">Touch drag and right-mouse drag.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-sens" min="0.4" max="2.5" step="0.1" oninput="setCamSens(this.value)"><span id="set-sens-val">1.0x</span></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Vibration</div><div class="set-sub">Buzz on hits, kills, and death (Android).</div></div>
+                    <div class="seg" data-key="haptics"><button data-v="on" onclick="setSetting('haptics','on')">On</button><button data-v="off" onclick="setSetting('haptics','off')">Off</button></div>
+                </div>
+                <div class="set-section">Touch &amp; Phone</div>
+                <div class="set-row">
+                    <div><div class="set-label">Joystick Side</div><div class="set-sub">Action buttons move to the opposite side.</div></div>
+                    <div class="seg" id="seg-joy"><button data-v="left" onclick="setJoySide('left')">Left</button><button data-v="right" onclick="setJoySide('right')">Right</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Attack Button Spacing</div><div class="set-sub">Close keeps everything under one thumb; Spread reduces mis-taps.</div></div>
+                    <div class="seg" data-key="btnSpread"><button data-v="close" onclick="setSetting('btnSpread','close')">Close</button><button data-v="normal" onclick="setSetting('btnSpread','normal')">Normal</button><button data-v="spread" onclick="setSetting('btnSpread','spread')">Spread</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Attack Button Size</div><div class="set-sub" id="set-size-hint">Scales the whole thumb ring.</div></div>
+                    <div class="seg" data-key="btnSize"><button data-v="small" onclick="setSetting('btnSize','small')">Small</button><button data-v="normal" onclick="setSetting('btnSize','normal')">Normal</button><button data-v="large" onclick="setSetting('btnSize','large')">Large</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Screen Rotation</div><div class="set-sub" id="set-orient-hint">Landscape gives a wider view. Locking needs fullscreen (Android Chrome). On iPhone, use Control Center rotation lock.</div></div>
+                    <div class="seg" data-key="orient"><button data-v="auto" onclick="setOrientation('auto')">🔄 Auto</button><button data-v="landscape" onclick="setOrientation('landscape')">▭ Landscape</button><button data-v="portrait" onclick="setOrientation('portrait')">▯ Portrait</button></div>
+                </div>
+                <div class="set-row touch-help">
+                    <div>
+                        <div class="set-label" style="margin-bottom:4px;">📱 Phone Mode Gestures</div>
+                        • <b>Joystick:</b> Move (push further to run faster)<br>
+                        • <b>Drag the world:</b> Rotate camera &nbsp;|&nbsp; <b>Pinch:</b> Zoom<br>
+                        • <b>Tap the world:</b> Walk to / attack enemy / pick up loot / talk<br>
+                        • <b>Big button (hold):</b> Attack nearest foe. Near an NPC it becomes Talk / Shop / Heal / Loot<br>
+                        • <b>⚔️ Cleave, ✨ Arcane, 💨 Dash, ❤️ 💧 Potions:</b> around the big button, with cooldown timers<br>
+                        • <b>🎥:</b> Reset camera (above the joystick)<br>
+                        • <b>Hotbar:</b> Tap skills, potions, Bag, Stats, Legacy<br>
+                        • <b>Switching apps</b> auto-pauses and saves
+                    </div>
+                </div>
+                <div class="set-section">Advanced</div>
+                <div class="set-row" id="set-test-row" style="display:none">
+                    <div><div class="set-label">Test Menu</div><div class="set-sub">Unlocked by tapping the Game Menu title 44 times. Saves that use test tools are marked and earn no achievements.</div></div>
+                    <button class="btn-secondary" onclick="lockTestMenu()">🔒 Lock</button>
+                </div>
+            
+            </div>
+            <div class="modal-footer"><button class="btn-gold" onclick="closeModalBack()">Done</button></div>
+        </div>
+    </div>
+
+    <!-- Legacy Chest Modal -->
+    <div id="estate-modal" class="modal-backdrop pp">
+        <div class="modal-card" style="width:min(820px, 96vw);">
+            <div class="modal-header"><h2>🏰 House Estate</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body">
+                <div class="chest-intro">Spend the house's wealth on improvements that last for the <b>whole bloodline</b>. Paid from your pockets first, then the Legacy Chest; prices rise with the World Tier. Everything here is lost if the bloodline ends.</div>
+                <div class="chest-gold-row"><div class="amt" id="estate-gold"></div></div>
+                <div class="estate-head">Upgrades</div>
+                <div id="estate-upgrades"></div>
+                <div class="estate-head">House Titles <span class="estate-sub">cosmetic · worn by every heir</span></div>
+                <div id="estate-titles" class="estate-chips"></div>
+                <div class="estate-head">Shrine Glow <span class="estate-sub">cosmetic · the Healing Shrine's light</span></div>
+                <div id="estate-glows" class="estate-chips"></div>
+            </div>
+        </div>
+    </div>
+    <div id="chest-modal" class="modal-backdrop pp">
+        <div class="modal-card" style="width:min(820px, 96vw);">
+            <div class="modal-header"><h2>🧰 Legacy Chest</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body">
+                <div class="chest-intro">⚠ When your hero dies, <b>everything they carry is lost</b>: equipped gear, the whole bag, and all gold in their pockets. Only what is stored in this chest passes to the next generation.</div>
+                <div class="chest-gold-row">
+                    <div class="amt">Chest Gold: <b>🪙 <span id="chest-gold">0</span></b> &nbsp;•&nbsp; Carried: <b>🪙 <span id="chest-carried">0</span></b></div>
+                    <div class="chest-gold-btns">
+                        <button class="btn-secondary" onclick="chestGold('in', 100)">Store 100</button>
+                        <button class="btn-secondary" onclick="chestGold('in', 1000)">Store 1,000</button>
+                        <button class="btn-gold" onclick="chestGold('in', 'all')">Store All</button>
+                        <button class="btn-secondary" onclick="chestGold('out', 100)">Take 100</button>
+                        <button class="btn-secondary" onclick="chestGold('out', 1000)">Take 1,000</button>
+                        <button class="btn-secondary" onclick="chestGold('out', 'all')">Take All</button>
+                    </div>
+                </div>
+                <div class="chest-cols">
+                    <div>
+                        <div class="test-h" style="margin-bottom:6px;">🧰 Chest Items (<span id="chest-slot-count">0 / 1</span>)</div>
+                        <div class="chest-list" id="chest-slots"></div>
+                        <button class="btn-gold" id="btn-buy-slot" style="width:100%; margin-top:8px;" onclick="buyChestSlot()">Buy Slot</button>
+                        <div class="set-sub" id="chest-slot-note" style="margin-top:4px;"></div>
+                    </div>
+                    <div>
+                        <div class="test-h" style="margin-bottom:6px;">🎒 Your Gear &amp; Bag</div>
+                        <div class="chest-list" id="chest-bag"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Close [B]</button></div>
+        </div>
+    </div>
+
+    <!-- Town Quest Modal -->
+    <!-- Story: a villager's dialog (also bounty boards) -->
+    <div id="story-modal" class="modal-backdrop">
+        <div class="modal-card story-card" style="width:min(620px, 95vw);">
+            <div class="modal-header"><div class="sd-head"><div id="story-portrait" class="sd-portrait">E</div><div><h2 id="story-npc-name">Villager</h2><div id="story-npc-title" class="sd-title"></div></div></div><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body sd-body" id="story-dialog-body"></div>
+            <div class="modal-footer sd-btns" id="story-dialog-btns"></div>
+        </div>
+    </div>
+    <!-- Journal: quests, world map and codex -->
+    <div id="journal-modal" class="modal-backdrop">
+        <div class="modal-card journal-card" style="width:min(760px, 96vw);">
+            <div class="modal-header"><h2>📖 Journal</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="jr-tabs"><button class="jr-tab active" data-tab="quests" onclick="setJournalTab('quests')">Quests</button><button class="jr-tab" data-tab="map" onclick="setJournalTab('map')">World Map</button><button class="jr-tab" data-tab="codex" onclick="setJournalTab('codex')">Codex</button></div>
+            <div class="modal-body" id="journal-body"></div>
+            <div class="modal-footer"><span class="jr-hint">J opens the journal • LB / RB change page</span><button class="btn-secondary" onclick="closeAllModals()">Close [B]</button></div>
+        </div>
+    </div>
+    <!-- Waystones: fast travel -->
+    <div id="waystone-modal" class="modal-backdrop">
+        <div class="modal-card" style="width:min(520px, 95vw);">
+            <div class="modal-header"><h2>◆ Waystones</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body"><div class="jr-sub" id="waystone-count"></div><div id="waystone-list" class="wp-list"></div></div>
+            <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Close [B]</button></div>
+        </div>
+    </div>
+
+    <div id="quest-modal" class="modal-backdrop pp">
+        <div class="modal-card" style="width:min(580px, 95vw);">
+            <div class="modal-header"><h2 id="quest-npc-name">Town Quest</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body" id="quest-modal-body"></div>
+            <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Close [B]</button></div>
+        </div>
+    </div>
+
+    <!-- End of Generation Modal -->
+    <div id="grave-modal" class="modal-backdrop pp">
+        <div class="modal-card">
+            <div class="modal-header"><h2 id="grave-title">Here Lies a Bloodline</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body" id="grave-body"></div>
+            <div class="modal-footer"><button class="btn-secondary" onclick="closeAllModals()">Close [B]</button></div>
+        </div>
+    </div>
+
+    <div id="death-modal" class="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header"><h2 id="death-title">End of Generation 1</h2></div>
+            <div class="modal-body">
+                <p id="death-cause-text" style="font-size:0.93rem; color:#f8fafc; line-height:1.5;"></p>
+                <div id="death-warning" class="death-warning" style="display:none"></div>
+                <div class="summary-stats" id="death-stats-grid"></div>
+                <div class="inheritance-list" id="death-inheritance-box"></div>
+                <div id="heir-name-row" class="heir-next"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-gold" id="btn-next-gen" onclick="startNextGeneration()">Begin Generation 2 [A]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reset Confirmation Modal -->
+    <div id="reset-modal" class="modal-backdrop">
+        <div class="modal-card" style="width:min(400px,92vw);">
+            <div class="modal-header"><h2>Reset Legacy?</h2><button class="close-btn" onclick="closeAllModals()">✕</button></div>
+            <div class="modal-body"><p style="font-size:0.85rem; color:var(--text-muted);">Erase all progress and start fresh at Generation 1?</p></div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeAllModals()">Cancel</button>
+                <button class="btn-danger" onclick="executeResetSave()">Erase &amp; Restart</button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="bgm-vigil" preload="auto" src="audio/last-guards-vigil.mp3"></audio>
+    <audio id="bgm-velocity" preload="none" src="audio/velocity-at-the-gates.mp3"></audio>
+    <audio id="bgm-requiem" preload="none" src="audio/requiem-for-a-lost-kingdom.mp3"></audio>
+    <audio id="bgm-covenant" preload="none" src="audio/a-covenant-of-stone.mp3"></audio>
+    <audio id="bgm-summit" preload="none" src="audio/the-sword-at-the-summit.mp3"></audio>
+    <script src="js/storage.js"></script>
+    <script src="js/achievements.js"></script>
+    <script src="js/game-core.js"></script>
+    <script src="js/game-state.js"></script>
+    <script src="js/game-rig.js"></script>
+    <script src="js/game-models.js"></script>
+    <script src="js/game-world.js"></script>
+    <script src="js/game-enemies.js"></script>
+    <script src="js/game-wildlife.js"></script>
+    <script src="js/game-combat.js"></script>
+    <script src="js/game-legacy.js"></script>
+    <script src="js/game-story.js"></script>
+    <script src="js/game-merc.js"></script>
+    <script src="js/game-testing.js"></script>
+    <script src="js/game-input.js"></script>
+    <script src="js/game-ui.js"></script>
+    <script src="js/game-loop.js"></script>
+    <script src="js/game-hud.js"></script>
+</body>
+</html>
