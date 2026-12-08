@@ -11,7 +11,7 @@
     <meta name="format-detection" content="telephone=no">
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="icons/icon-180.png">
-    <title>Legacy v1.0.0-rc.44</title>
+    <title>Legacy v1.0.0-rc.45</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:">
     <link rel="stylesheet" href="fonts/fonts.css">
     <link rel="stylesheet" href="css/legacy.css">
@@ -36,6 +36,7 @@
     <div id="diff-overlay"></div>
     <div id="pause-overlay" onclick="togglePause()"><div class="po-title">Paused</div><div class="po-sub">Press P or Esc, or click, to resume</div></div>
     <div id="night-vignette"></div>
+    <div id="lowhp-vignette"></div>
     <div id="guide-toast" onclick="dismissGuide()"><div class="guide-icon">📘</div><div><div class="guide-title"></div><div class="guide-text"></div></div><div class="guide-x">✕</div></div>
     <div id="center-banner">
         <h2 id="banner-title">Legacy</h2>
@@ -584,12 +585,27 @@
         </div>
     </div>
 
-    <!-- Settings Modal -->
+    <!-- Settings Modal: tabbed categories, a search box, and a per-tab reset -->
     <div id="settings-modal" class="modal-backdrop">
-        <div class="modal-card" style="width:min(540px, 95vw);">
-            <div class="modal-header"><h2>🎛 Settings &amp; Controls</h2><button class="close-btn" onclick="closeModalBack()">✕</button></div>
-            <div class="modal-body">
-                <div style="margin-bottom:10px; padding:8px 10px; border-radius:8px; background:rgba(212,175,55,0.08); border:1px solid rgba(212,175,55,0.3); font-size:0.8rem;">These are the default controls. Change any of them in <b>Settings › Key Bindings</b>. <button class="btn-secondary" style="margin-left:6px; padding:3px 10px;" onclick="openKeybinds()">⌨ Key Bindings</button></div>
+        <div class="modal-card set-card">
+            <div class="modal-header set-header">
+                <h2>🎛 Settings</h2>
+                <div class="set-search-wrap"><span class="set-search-ico">🔍</span><input type="text" id="set-search" class="set-search" placeholder="Search settings" autocomplete="off" spellcheck="false" oninput="filterSettings(this.value)" onkeydown="settingsSearchKey(event)"></div>
+                <button class="close-btn" onclick="closeModalBack()">✕</button>
+            </div>
+            <div class="set-layout">
+                <nav class="set-tabs" id="set-tabs">
+                    <button data-tab="gameplay" onclick="showSettingsTab('gameplay')"><span class="ico">⚔️</span><span>Gameplay</span></button>
+                    <button data-tab="interface" onclick="showSettingsTab('interface')"><span class="ico">🧭</span><span>Interface</span></button>
+                    <button data-tab="graphics" onclick="showSettingsTab('graphics')"><span class="ico">🖼️</span><span>Graphics</span></button>
+                    <button data-tab="audio" onclick="showSettingsTab('audio')"><span class="ico">🔊</span><span>Audio</span></button>
+                    <button data-tab="controls" onclick="showSettingsTab('controls')"><span class="ico">🎮</span><span>Controls</span></button>
+                    <button data-tab="access" onclick="showSettingsTab('access')"><span class="ico">👁️</span><span>Accessibility</span></button>
+                </nav>
+                <div class="modal-body set-body" id="set-body">
+                <div class="set-empty" id="set-empty">No setting matches that search.</div>
+
+                <div class="set-pane" data-tab="gameplay">
                 <div class="set-section">Gameplay</div>
                 <div class="set-row">
                     <div><div class="set-label">Difficulty</div><div class="set-sub" id="difficulty-req" style="margin-bottom:4px;"></div><div class="set-sub">Foes always scale to you. Harder settings field rarer foes with more buffs (like gear bonuses) and drop rarer loot: Easy Common/Magical, Normal up to Rare, Hard more Rare, Hell up to Legendary, Massacre up to Legendary, very rarely Mythic and the Celestial Starblade. Hard, Hell and Massacre unlock at Generation 100, 500 and 1000. Gold and attribute learning: x0.8 Easy, x1.3 Hard, x1.7 Hell, x2.2 Massacre.</div></div>
@@ -600,10 +616,6 @@
                     <div class="seg" data-key="autoAttack"><button data-v="off" onclick="setSetting('autoAttack','off')">Off</button><button data-v="sword" onclick="setSetting('autoAttack','sword')">Sword</button><button data-v="magic" onclick="setSetting('autoAttack','magic')">Magic</button><button data-v="both" onclick="setSetting('autoAttack','both')">Both</button></div>
                 </div>
                 <div class="set-row">
-                    <div><div class="set-label">Guided Prompts</div><div class="set-sub">Short tips the first time something new happens (loot, low health, gold, adulthood). Each shows once.</div></div>
-                    <div class="seg" data-key="guides"><button data-v="off" onclick="setSetting('guides','off')">Off</button><button data-v="on" onclick="setSetting('guides','on')">On</button></div>
-                </div>
-                <div class="set-row">
                     <div><div class="set-label">Auto Focus</div><div class="set-sub">Attacks and skills turn toward the closest foe within short range (5.5). Farther foes still need aiming.</div></div>
                     <div class="seg" data-key="autoFocus"><button data-v="off" onclick="setSetting('autoFocus','off')">Off</button><button data-v="on" onclick="setSetting('autoFocus','on')">On</button></div>
                 </div>
@@ -612,31 +624,49 @@
                     <div class="seg" data-key="autoLoot"><button data-v="all" onclick="setSetting('autoLoot','all')">All</button><button data-v="uncommon" onclick="setSetting('autoLoot','uncommon')">Magical+</button><button data-v="off" onclick="setSetting('autoLoot','off')">Off</button></div>
                 </div>
                 <div class="set-row">
+                    <div><div class="set-label">Guided Prompts</div><div class="set-sub">Short tips the first time something new happens (loot, low health, gold, adulthood). Each shows once.</div></div>
+                    <div class="seg" data-key="guides"><button data-v="off" onclick="setSetting('guides','off')">Off</button><button data-v="on" onclick="setSetting('guides','on')">On</button></div>
+                </div>
+                <div class="set-row">
                     <div><div class="set-label">Offline Farming</div><div class="set-sub">While the game is closed, your bloodline farms at 5% and ages. On return you get gold (banked) and inherited attributes, no items. Generations can pass. It never ends your line. Credits up to 12h away.</div></div>
                     <div class="seg" data-key="offlineFarm"><button data-v="on" onclick="setSetting('offlineFarm','on')">On</button><button data-v="off" onclick="setSetting('offlineFarm','off')">Off</button></div>
                 </div>
-                <div class="set-section">Display &amp; HUD</div>
-                <div class="set-row"><div><div class="set-label">Minimap &amp; Status Panel</div><div class="set-sub">Tap the minimap (top right) to grow or shrink it. Tap the character panel (top left) to switch between full and a slim Generation + Age bar. Keyboard: M for the minimap.</div></div></div>
-                <div class="set-row">
-                    <div><div class="set-label">Milestone Estimate</div><div class="set-sub">Show a small on-screen estimate of time to your next generation milestone (100, 200, 500, 1000) at your current pace.</div></div>
-                    <div class="seg" data-key="hudEta"><button data-v="on" onclick="setSetting('hudEta','on')">On</button><button data-v="off" onclick="setSetting('hudEta','off')">Off</button></div>
-                </div>
-                <div class="set-row">
-                    <div><div class="set-label">Gore</div><div class="set-sub">Blood on hits and kills. Higher levels spray more blood, farther, and leave bigger pools. Splatter stays on the ground, then fades.</div></div>
-                    <div class="seg" data-key="gore"><button data-v="off" onclick="setSetting('gore','off')">Off</button><button data-v="low" onclick="setSetting('gore','low')">Low</button><button data-v="med" onclick="setSetting('gore','med')">Med</button><button data-v="high" onclick="setSetting('gore','high')">High</button><button data-v="massacre" onclick="setSetting('gore','massacre')">Massacre</button></div>
-                </div>
+                <div class="set-section">World</div>
                 <div class="set-row">
                     <div><div class="set-label">Day / Night Cycle</div><div class="set-sub">Full day length: Short 4 min, Normal 8 min, Long 16 min. Off stays daytime.</div></div>
                     <div class="seg" data-key="dayLength"><button data-v="off" onclick="setSetting('dayLength','off')">Off</button><button data-v="short" onclick="setSetting('dayLength','short')">Short</button><button data-v="normal" onclick="setSetting('dayLength','normal')">Normal</button><button data-v="long" onclick="setSetting('dayLength','long')">Long</button></div>
                 </div>
                 <div class="set-row">
-                    <div><div class="set-label">Night Visibility</div><div class="set-sub">How far you can see at night. Dark is the full challenge.</div></div>
-                    <div class="seg" data-key="nightVis"><button data-v="dark" onclick="setSetting('nightVis','dark')">Dark</button><button data-v="dim" onclick="setSetting('nightVis','dim')">Dim</button><button data-v="bright" onclick="setSetting('nightVis','bright')">Bright</button></div>
-                </div>
-                <div class="set-row">
                     <div><div class="set-label">Weather</div><div class="set-sub">Random drifts into rain, fog, or snow over time. Fog and rain pull your view distance in. Purely atmospheric.</div></div>
                     <div class="seg" data-key="weather"><button data-v="off" onclick="setSetting('weather','off')">Off</button><button data-v="on" onclick="setSetting('weather','on')">Random</button></div>
                 </div>
+                <div class="set-section">Saves &amp; Advanced</div>
+                <div class="set-row" id="set-test-row" style="display:none">
+                    <div><div class="set-label">Test Menu</div><div class="set-sub">Unlocked by tapping the Game Menu title 44 times. Saves that use test tools are marked and earn no achievements.</div></div>
+                    <button class="btn-secondary" onclick="lockTestMenu()">🔒 Lock</button>
+                </div>
+                </div>
+
+                <div class="set-pane" data-tab="interface">
+                <div class="set-section">HUD</div>
+                <div class="set-row"><div><div class="set-label">Minimap &amp; Status Panel</div><div class="set-sub">Tap the minimap (top right) to grow or shrink it. Tap the character panel (top left) to switch between full and a slim Generation + Age bar. Keyboard: M for the minimap.</div></div></div>
+                <div class="set-row">
+                    <div><div class="set-label">Quest Tracker</div><div class="set-sub">Lists your story objective under the minimap. Material quests always show.</div></div>
+                    <div class="seg" data-key="questTracker"><button data-v="on" onclick="setSetting('questTracker','on')">On</button><button data-v="off" onclick="setSetting('questTracker','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Objective Beam</div><div class="set-sub">A pillar of light over your next story objective in the world.</div></div>
+                    <div class="seg" data-key="questBeam"><button data-v="on" onclick="setSetting('questBeam','on')">On</button><button data-v="off" onclick="setSetting('questBeam','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Milestone Estimate</div><div class="set-sub">Show a small on-screen estimate of time to your next generation milestone (100, 200, 500, 1000) at your current pace.</div></div>
+                    <div class="seg" data-key="hudEta"><button data-v="on" onclick="setSetting('hudEta','on')">On</button><button data-v="off" onclick="setSetting('hudEta','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Low Health Warning</div><div class="set-sub">The screen edges glow red while your health is below 30%.</div></div>
+                    <div class="seg" data-key="lowHpWarn"><button data-v="on" onclick="setSetting('lowHpWarn','on')">On</button><button data-v="off" onclick="setSetting('lowHpWarn','off')">Off</button></div>
+                </div>
+                <div class="set-section">Combat Feedback</div>
                 <div class="set-row">
                     <div><div class="set-label">Damage Numbers</div><div class="set-sub">Floating numbers over foes when you hit them.</div></div>
                     <div class="seg" data-key="dmgNumbers"><button data-v="on" onclick="setSetting('dmgNumbers','on')">On</button><button data-v="off" onclick="setSetting('dmgNumbers','off')">Off</button></div>
@@ -645,8 +675,9 @@
                     <div><div class="set-label">Target Info</div><div class="set-sub">The panel that appears over a targeted foe. Small shows just the name and health bar.</div></div>
                     <div class="seg" data-key="targetHud"><button data-v="full" onclick="setSetting('targetHud','full')">Full</button><button data-v="small" onclick="setSetting('targetHud','small')">Small</button><button data-v="off" onclick="setSetting('targetHud','off')">Off</button></div>
                 </div>
+                <div class="set-section">Layout</div>
                 <div class="set-row">
-                    <div><div class="set-label">UI Scale</div><div class="set-sub">Resize the on-screen HUD and hotbar.</div></div>
+                    <div><div class="set-label">UI Scale</div><div class="set-sub">Resize the on-screen HUD, hotbar and windows.</div></div>
                     <div class="sens-wrap"><input type="range" id="set-uiScale" min="75" max="130" step="5" oninput="setUiScale(this.value)" onchange="saveSettings()"><span id="set-uiScale-val">100%</span></div>
                 </div>
                 <div class="set-row set-row-stack">
@@ -663,31 +694,21 @@
                         <button class="btn-secondary drop-reset" onclick="resetDropColors()">Reset</button>
                     </div>
                 </div>
-                <div class="set-section">Accessibility</div>
-                <div class="set-row">
-                    <div><div class="set-label">Colorblind Mode</div><div class="set-sub">Adjusts colors for color vision deficiency. Pick the one that makes rarity, health, and enemy colors clearest.</div></div>
-                    <div class="seg" data-key="colorblind"><button data-v="off" onclick="setSetting('colorblind','off')">Off</button><button data-v="deuteranopia" onclick="setSetting('colorblind','deuteranopia')">Deuter.</button><button data-v="protanopia" onclick="setSetting('colorblind','protanopia')">Protan.</button><button data-v="tritanopia" onclick="setSetting('colorblind','tritanopia')">Tritan.</button></div>
                 </div>
-                <div class="set-row">
-                    <div><div class="set-label">Screen Shake</div><div class="set-sub">Camera shakes on crits, hits, and death.</div></div>
-                    <div class="seg" data-key="screenShake"><button data-v="on" onclick="setSetting('screenShake','on')">On</button><button data-v="off" onclick="setSetting('screenShake','off')">Off</button></div>
-                </div>
-                <div class="set-row">
-                    <div><div class="set-label">Reduced Motion</div><div class="set-sub">Turns off screen shake and animated weather for a calmer, steadier view.</div></div>
-                    <div class="seg" data-key="reducedMotion"><button data-v="off" onclick="setSetting('reducedMotion','off')">Off</button><button data-v="on" onclick="setSetting('reducedMotion','on')">On</button></div>
-                </div>
-                <div class="set-row">
-                    <div><div class="set-label">Brightness</div><div class="set-sub">Lighten or darken the whole view.</div></div>
-                    <div class="sens-wrap"><input type="range" id="set-brightness" min="50" max="150" step="5" oninput="setFilterSetting('brightness', this.value)" onchange="saveSettings()"><span id="set-brightness-val">100%</span></div>
-                </div>
-                <div class="set-row">
-                    <div><div class="set-label">Contrast</div><div class="set-sub">Flatter or punchier image.</div></div>
-                    <div class="sens-wrap"><input type="range" id="set-contrast" min="50" max="150" step="5" oninput="setFilterSetting('contrast', this.value)" onchange="saveSettings()"><span id="set-contrast-val">100%</span></div>
-                </div>
-                <div class="set-section">Graphics</div>
+
+                <div class="set-pane" data-tab="graphics">
+                <div class="set-section">Rendering</div>
                 <div class="set-row">
                     <div><div class="set-label">Graphics Quality</div><div class="set-sub" id="set-quality-hint">Lower runs cooler and saves battery.</div></div>
                     <div class="seg" data-key="quality"><button data-v="auto" onclick="setSetting('quality','auto')">Auto</button><button data-v="low" onclick="setSetting('quality','low')">Low</button><button data-v="medium" onclick="setSetting('quality','medium')">Med</button><button data-v="high" onclick="setSetting('quality','high')">High</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Shadows</div><div class="set-sub" id="set-shadow-hint">Auto follows Graphics Quality. Off is the biggest saving on weak hardware.</div></div>
+                    <div class="seg" data-key="shadows"><button data-v="auto" onclick="setSetting('shadows','auto')">Auto</button><button data-v="off" onclick="setSetting('shadows','off')">Off</button><button data-v="low" onclick="setSetting('shadows','low')">Low</button><button data-v="high" onclick="setSetting('shadows','high')">High</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Render Resolution</div><div class="set-sub">Draws the 3D world at a share of full sharpness. Lower is smoother and cooler on laptops and phones. The HUD stays sharp.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-resScale" min="50" max="100" step="5" oninput="setResScale(this.value)" onchange="saveSettings()"><span id="set-resScale-val">100%</span></div>
                 </div>
                 <div class="set-row">
                     <div><div class="set-label">Frame Rate Limit</div><div class="set-sub">V-Sync matches your monitor. A cap lowers heat, fan noise and power use.</div></div>
@@ -701,7 +722,19 @@
                     <div><div class="set-label">Fullscreen</div><div class="set-sub" id="set-fs-sub">Hides browser bars for more play space.</div></div>
                     <button class="btn-secondary" id="set-fs-btn" onclick="toggleFullscreen()">⛶ Enter Fullscreen</button>
                 </div>
-                <div class="set-section">Audio</div>
+                <div class="set-section">Look</div>
+                <div class="set-row">
+                    <div><div class="set-label">Night Visibility</div><div class="set-sub">How far you can see at night. Dark is the full challenge.</div></div>
+                    <div class="seg" data-key="nightVis"><button data-v="dark" onclick="setSetting('nightVis','dark')">Dark</button><button data-v="dim" onclick="setSetting('nightVis','dim')">Dim</button><button data-v="bright" onclick="setSetting('nightVis','bright')">Bright</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Gore</div><div class="set-sub">Blood on hits and kills. Higher levels spray more blood, farther, and leave bigger pools. Splatter stays on the ground, then fades.</div></div>
+                    <div class="seg" data-key="gore"><button data-v="off" onclick="setSetting('gore','off')">Off</button><button data-v="low" onclick="setSetting('gore','low')">Low</button><button data-v="med" onclick="setSetting('gore','med')">Med</button><button data-v="high" onclick="setSetting('gore','high')">High</button><button data-v="massacre" onclick="setSetting('gore','massacre')">Massacre</button></div>
+                </div>
+                </div>
+
+                <div class="set-pane" data-tab="audio">
+                <div class="set-section">Volume</div>
                 <div class="set-row">
                     <div><div class="set-label">Master Volume</div><div class="set-sub">Overall loudness. The 🔊 button mutes everything.</div></div>
                     <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volMaster" oninput="setVolume('volMaster', this.value)" onchange="saveSettings()"><span class="vol-val" data-for="volMaster"></span></div>
@@ -710,15 +743,27 @@
                     <div><div class="set-label">Music Volume</div><div class="set-sub">Loudness of the theme and the rotation.</div></div>
                     <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volMusic" oninput="setVolume('volMusic', this.value)" onchange="saveSettings()"><span class="vol-val" data-for="volMusic"></span></div>
                 </div>
-                <div class="set-row set-row-stack">
-                    <div><div class="set-label">Music Tracks</div><div class="set-sub">"Last Guard's Vigil" is the title theme. Tick the tracks for the in-game rotation: none, one (loops) or several (play through in order). <span id="music-now"></span></div></div>
-                    <div id="music-picker" class="music-chips"></div>
-                </div>
                 <div class="set-row">
                     <div><div class="set-label">Effects Volume</div><div class="set-sub">Combat, loot and menu sounds.</div></div>
                     <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volSfx" oninput="setVolume('volSfx', this.value)" onchange="saveSettings(); AudioEngine.coin()"><span class="vol-val" data-for="volSfx"></span></div>
                 </div>
-                <div class="set-section">Controls</div>
+                <div class="set-row">
+                    <div><div class="set-label">Ambience Volume</div><div class="set-sub">Wind, birdsong, rain, and the calls and hoofbeats of wild animals.</div></div>
+                    <div class="vol-ctl"><input type="range" min="0" max="100" step="5" class="vol-slider" data-key="volAmb" oninput="setVolume('volAmb', this.value)" onchange="saveSettings()"><span class="vol-val" data-for="volAmb"></span></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Mute in Background</div><div class="set-sub">Silence the game while its window is not the one you are using.</div></div>
+                    <div class="seg" data-key="muteBg"><button data-v="off" onclick="setSetting('muteBg','off')">Off</button><button data-v="on" onclick="setSetting('muteBg','on')">On</button></div>
+                </div>
+                <div class="set-section">Music</div>
+                <div class="set-row set-row-stack">
+                    <div><div class="set-label">Music Tracks</div><div class="set-sub">"Last Guard's Vigil" is the title theme. Tick the tracks for the in-game rotation: none, one (loops) or several (play through in order). <span id="music-now"></span></div></div>
+                    <div id="music-picker" class="music-chips"></div>
+                </div>
+                </div>
+
+                <div class="set-pane" data-tab="controls">
+                <div class="set-section">Input</div>
                 <div class="set-row">
                     <div><div class="set-label">Control Mode</div><div class="set-sub" id="set-mode-hint">Auto turns on Phone Mode for touch screens.</div></div>
                     <div class="seg" id="seg-mode"><button data-v="auto" onclick="setControlMode('auto')">Auto</button><button data-v="phone" onclick="setControlMode('phone')">📱 Phone</button><button data-v="desktop" onclick="setControlMode('desktop')">🖥 Desktop</button></div>
@@ -728,12 +773,25 @@
                     <button class="btn-secondary" onclick="openKeybinds()">⌨ Customize</button>
                 </div>
                 <div class="set-row">
-                    <div><div class="set-label">Camera Sensitivity</div><div class="set-sub">Touch drag and right-mouse drag.</div></div>
+                    <div><div class="set-label">Vibration</div><div class="set-sub">Buzz on hits, kills, and death (Android).</div></div>
+                    <div class="seg" data-key="haptics"><button data-v="on" onclick="setSetting('haptics','on')">On</button><button data-v="off" onclick="setSetting('haptics','off')">Off</button></div>
+                </div>
+                <div class="set-section">Camera</div>
+                <div class="set-row">
+                    <div><div class="set-label">Camera Sensitivity</div><div class="set-sub">How fast the camera turns: mouse drag, touch drag, the right stick and the rotate keys.</div></div>
                     <div class="sens-wrap"><input type="range" id="set-sens" min="0.4" max="2.5" step="0.1" oninput="setCamSens(this.value)"><span id="set-sens-val">1.0x</span></div>
                 </div>
                 <div class="set-row">
-                    <div><div class="set-label">Vibration</div><div class="set-sub">Buzz on hits, kills, and death (Android).</div></div>
-                    <div class="seg" data-key="haptics"><button data-v="on" onclick="setSetting('haptics','on')">On</button><button data-v="off" onclick="setSetting('haptics','off')">Off</button></div>
+                    <div><div class="set-label">Invert Horizontal</div><div class="set-sub">Flips left and right when you drag or use the right stick to turn the camera.</div></div>
+                    <div class="seg" data-key="camInvertX"><button data-v="off" onclick="setSetting('camInvertX','off')">Off</button><button data-v="on" onclick="setSetting('camInvertX','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Invert Vertical</div><div class="set-sub">Flips up and down when you tilt the camera.</div></div>
+                    <div class="seg" data-key="camInvertY"><button data-v="off" onclick="setSetting('camInvertY','off')">Off</button><button data-v="on" onclick="setSetting('camInvertY','on')">On</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Default Zoom</div><div class="set-sub">Where the camera sits at the start and after a camera reset. You can still zoom freely.</div></div>
+                    <div class="seg" data-key="camZoom"><button data-v="close" onclick="setSetting('camZoom','close')">Close</button><button data-v="normal" onclick="setSetting('camZoom','normal')">Normal</button><button data-v="far" onclick="setSetting('camZoom','far')">Far</button></div>
                 </div>
                 <div class="set-section">Touch &amp; Phone</div>
                 <div class="set-row">
@@ -765,14 +823,40 @@
                         • <b>Switching apps</b> auto-pauses and saves
                     </div>
                 </div>
-                <div class="set-section">Advanced</div>
-                <div class="set-row" id="set-test-row" style="display:none">
-                    <div><div class="set-label">Test Menu</div><div class="set-sub">Unlocked by tapping the Game Menu title 44 times. Saves that use test tools are marked and earn no achievements.</div></div>
-                    <button class="btn-secondary" onclick="lockTestMenu()">🔒 Lock</button>
                 </div>
-            
+
+                <div class="set-pane" data-tab="access">
+                <div class="set-section">Vision</div>
+                <div class="set-row">
+                    <div><div class="set-label">Colorblind Mode</div><div class="set-sub">Adjusts colors for color vision deficiency. Pick the one that makes rarity, health, and enemy colors clearest.</div></div>
+                    <div class="seg" data-key="colorblind"><button data-v="off" onclick="setSetting('colorblind','off')">Off</button><button data-v="deuteranopia" onclick="setSetting('colorblind','deuteranopia')">Deuter.</button><button data-v="protanopia" onclick="setSetting('colorblind','protanopia')">Protan.</button><button data-v="tritanopia" onclick="setSetting('colorblind','tritanopia')">Tritan.</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Brightness</div><div class="set-sub">Lighten or darken the whole view.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-brightness" min="50" max="150" step="5" oninput="setFilterSetting('brightness', this.value)" onchange="saveSettings()"><span id="set-brightness-val">100%</span></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Contrast</div><div class="set-sub">Flatter or punchier image.</div></div>
+                    <div class="sens-wrap"><input type="range" id="set-contrast" min="50" max="150" step="5" oninput="setFilterSetting('contrast', this.value)" onchange="saveSettings()"><span id="set-contrast-val">100%</span></div>
+                </div>
+                <div class="set-section">Motion</div>
+                <div class="set-row">
+                    <div><div class="set-label">Screen Shake</div><div class="set-sub">Camera shakes on crits, hits, and death.</div></div>
+                    <div class="seg" data-key="screenShake"><button data-v="on" onclick="setSetting('screenShake','on')">On</button><button data-v="off" onclick="setSetting('screenShake','off')">Off</button></div>
+                </div>
+                <div class="set-row">
+                    <div><div class="set-label">Reduced Motion</div><div class="set-sub">Turns off screen shake, hit-stop, drifting leaves, animated weather and the pulsing low health glow for a calmer, steadier view.</div></div>
+                    <div class="seg" data-key="reducedMotion"><button data-v="off" onclick="setSetting('reducedMotion','off')">Off</button><button data-v="on" onclick="setSetting('reducedMotion','on')">On</button></div>
+                </div>
+                </div>
+
+                </div>
             </div>
-            <div class="modal-footer"><button class="btn-gold" onclick="closeModalBack()">Done</button></div>
+            <div class="modal-footer set-footer">
+                <button class="btn-secondary set-reset" id="set-reset-btn" onclick="resetSettingsTab()">↺ Reset Gameplay</button>
+                <span class="set-foot-hint" id="set-foot-hint">Changes save as you make them.</span>
+                <button class="btn-gold" onclick="closeModalBack()">Done</button>
+            </div>
         </div>
     </div>
 
